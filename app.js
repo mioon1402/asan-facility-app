@@ -16,9 +16,12 @@ const URL_PARAMS = new URLSearchParams(window.location.search);
 const INIT_EQ = (URL_PARAMS.get('eq') || '').trim().toUpperCase();
 const INIT_MODE = (URL_PARAMS.get('mode') || '').trim().toLowerCase();
 const PARAM_API = (URL_PARAMS.get('api') || '').trim();
+const PARAM_KEY = (URL_PARAMS.get('k') || '').trim();
 
 if (PARAM_API && PARAM_API.startsWith('https://script.google.com/')) {
   localStorage.setItem(STORAGE_KEYS.API, PARAM_API);
+} else if (PARAM_KEY && /^[A-Za-z0-9_-]{30,}$/.test(PARAM_KEY)) {
+  localStorage.setItem(STORAGE_KEYS.API, 'https://script.google.com/macros/s/' + PARAM_KEY + '/exec');
 }
 
 const APP = {
@@ -1452,11 +1455,24 @@ function bindInitData(init, keepTab) {
   }
 }
 
+function retryFromErrorCard() {
+  const inlineUrl = (document.getElementById('inlineApiUrl').value || '').trim();
+  if (inlineUrl) {
+    localStorage.setItem(STORAGE_KEYS.API, inlineUrl);
+  }
+  document.getElementById('connErrorCard').classList.add('hidden');
+  document.getElementById('loadingSkeleton').classList.remove('hidden');
+  reloadAppData(false);
+}
+
 async function reloadAppData(keepTab) {
   if (!getPin()) {
     promptPinAuth('최초 1회 사내 접속코드를 입력해 주세요.');
     return;
   }
+
+  const errCard = document.getElementById('connErrorCard');
+  if (errCard) errCard.classList.add('hidden');
 
   // Instant Stale-While-Revalidate render from cache on initial open
   if (!APP.data) {
@@ -1476,13 +1492,21 @@ async function reloadAppData(keepTab) {
 
   try {
     const res = await apiCall('init', {});
+    if (errCard) errCard.classList.add('hidden');
     bindInitData(res.data, keepTab);
     saveCacheQuietly();
     setSyncStatus('동기화됨 ✓', false);
   } catch (e) {
     if (e.message !== 'AUTH_REQUIRED') {
       setSyncStatus('오프라인/오류', true);
-      showToast('⚠️ 동기화 오류: ' + e.message);
+      if (!APP.data) {
+        document.getElementById('loadingSkeleton').classList.add('hidden');
+        if (errCard) {
+          document.getElementById('inlineApiUrl').value = localStorage.getItem(STORAGE_KEYS.API) || '';
+          errCard.classList.remove('hidden');
+        }
+      }
+      showToast('⚠️ 연결 확인 필요: Apps Script 액세스 권한을 「모든 사용자」로 배포해 주세요.');
     }
   }
 }

@@ -75,6 +75,31 @@
   <main class="app-main">
     <div id="loadingSkeleton" class="skeleton-box">⏳ 설비 마스터 및 이력 데이터를 동기화하는 중...</div>
 
+    <!-- Inline Connection Diagnostic Card (shown automatically on Failed to fetch) -->
+    <div id="connErrorCard" class="surface-card hidden" style="border-color:hsl(0,70%,80%);">
+      <h2 class="section-title" style="color:var(--status-danger);margin-bottom:8px;">⚠️ Apps Script 배포 권한 확인이 필요합니다</h2>
+      <p style="font-size:0.86rem;color:var(--ink-body);margin:0 0 10px;line-height:1.55;">
+        현재 Apps Script 웹앱이 <strong>구글 로그인 리다이렉트(나만 / Google 계정이 있는 사용자)</strong>로 설정되어 있거나 아직 <strong>v5.2 새 버전 배포</strong>가 완료되지 않아 브라우저가 연결을 차단했습니다.
+      </p>
+      <div style="background:var(--bg-subtle);border:1px solid var(--line-soft);border-radius:var(--radius-md);padding:11px 12px;font-size:0.83rem;line-height:1.6;margin-bottom:12px;">
+        <strong>✅ 10초 해결 방법 (구글 시트 PC 화면):</strong><br>
+        1. 상단 <strong>[확장 프로그램 ▸ Apps Script]</strong> 열기 (v5.2 코드 저장 확인)<br>
+        2. 우측 상단 <strong>[배포 ▸ 배포 관리]</strong> → 우측 <strong>✏️(연필 아이콘, 수정)</strong> 클릭<br>
+        3. 버전: <strong>새 버전</strong> 선택<br>
+        4. <strong>액세스 권한이 있는 사용자</strong>: 반드시 맨 아래 <strong>「모든 사용자」</strong> 선택!<br>
+        <span class="muted-text">(※ '나만'이나 'Google 계정이 있는 모든 사용자'를 선택하면 외부 웹앱 연결이 차단됩니다. 데이터 보안은 사내 PIN 코드로 안전하게 보호됩니다.)</span><br>
+        5. <strong>[배포]</strong> 클릭 후 아래 <strong>[🔄 다시 연결하기]</strong> 터치!
+      </div>
+
+      <label class="field-label" for="inlineApiUrl">만약 [새 배포]로 웹앱 URL(/exec)이 새로 바뀌었다면 여기에 붙여넣으세요 (기존 배포 수정 시 비워둠)</label>
+      <input type="url" id="inlineApiUrl" placeholder="https://script.google.com/macros/s/.../exec">
+
+      <div class="grid-2" style="margin-top:10px;">
+        <button type="button" class="btn btn-primary" onclick="retryFromErrorCard()">🔄 다시 연결하기</button>
+        <button type="button" class="btn btn-outline" onclick="promptPinAuth('사내 접속 PIN 다시 입력')">🔑 PIN 재입력</button>
+      </div>
+    </div>
+
     <!-- ================= TAB 1: 사건·사진 등록 ================= -->
     <section id="tab-incident" class="hidden" aria-label="사건 및 수리 등록">
       <div class="surface-card">
