@@ -5,6 +5,11 @@
 
 const DEFAULT_API_URL =
   'https://script.google.com/macros/s/AKfycbyDsmWzqnNBuv2OMQrO_BrrHd8OrTdN2lXz8M-jfZT-lcmvWKbxy26s3xCCcLdacfQ/exec';
+const DEFAULT_PROJECT_APP_URL = 'https://mioon1402.github.io/asan-project-2027-app/';
+
+function getProjectAppUrl() {
+  return (APP.data && APP.data.projectAppUrl) || DEFAULT_PROJECT_APP_URL;
+}
 
 const STORAGE_KEYS = {
   PIN: 'asan_pwa_pin_v52',
@@ -419,6 +424,12 @@ function renderIncThumbs() {
   });
 }
 
+function onIncStatusChange() {
+  const st = document.getElementById('incStatus').value;
+  const chk = document.getElementById('incSyncProject');
+  if (chk) chk.checked = st !== '완료';
+}
+
 async function saveIncident() {
   const eqId = document.getElementById('incEqSel').value;
   const eq = APP.data.equipments.find(e => e.id === eqId);
@@ -448,7 +459,8 @@ async function saveIncident() {
       downtime: document.getElementById('incDowntime').value,
       cost: document.getElementById('incCost').value,
       photos: APP.incPhotos,
-      setAsMasterPhoto: document.getElementById('incSetMaster').checked
+      setAsMasterPhoto: document.getElementById('incSetMaster').checked,
+      syncToProject: Boolean(document.getElementById('incSyncProject') && document.getElementById('incSyncProject').checked)
     });
     document.getElementById('incReason').value = '';
     document.getElementById('incDetail').value = '';
@@ -532,6 +544,9 @@ function renderHistoryList() {
         '<span class="badge b-neutral">' +
         esc(l.workType) +
         '</span>' +
+        (l.linkedMiscId
+          ? '<a href="' + esc(getProjectAppUrl() + '#misc') + '" target="_blank" rel="noopener" class="badge b-primary" style="text-decoration:none;">🔗 ' + esc(l.linkedMiscId) + '</a>'
+          : '') +
         '</div>' +
         '<span class="muted-text">' +
         esc(l.date) +
@@ -549,6 +564,11 @@ function renderHistoryList() {
         '</span>' +
         '<div style="display:flex;gap:5px;flex-wrap:wrap;">' +
         photoBtns +
+        (!l.linkedMiscId && l.status !== '완료'
+          ? '<button type="button" class="btn btn-outline btn-sm" onclick="event.stopPropagation();runPushLogToProject(\'' +
+            esc(l.id) +
+            '\')">📅 일정 보내기</button>'
+          : '') +
         (l.status !== '완료'
           ? '<button type="button" class="btn btn-ok btn-sm" onclick="event.stopPropagation();openFollowUpModal(\'' +
             esc(l.id) +
@@ -568,9 +588,28 @@ function openFollowUpModal(logId) {
   document.getElementById('fuPhotoPrev').classList.add('hidden');
   document.getElementById('fuTitle').textContent = '✅ 후속 조치 — ' + l.id;
   document.getElementById('fuSummary').textContent = l.stdName + ' | ' + (l.detail || l.reason);
+  const hintEl = document.getElementById('fuSyncHint');
+  if (hintEl) {
+    if (l.linkedMiscId) {
+      hintEl.textContent = '🔗 연동된 프로젝트 앱 잡무(' + l.linkedMiscId + ')의 상태와 조치내용도 함께 반영됩니다.';
+      hintEl.classList.remove('hidden');
+    } else {
+      hintEl.classList.add('hidden');
+    }
+  }
   document.getElementById('fuStatus').value = '완료';
   document.getElementById('fuNote').value = '';
   openModal('modalFollowUp');
+}
+
+async function runPushLogToProject(logId) {
+  try {
+    const res = await apiCall('pushLogToProject', { logId: logId });
+    showToast(res.message);
+    reloadAppData(true);
+  } catch (e) {
+    if (e.message !== 'AUTH_REQUIRED') showToast('❌ ' + e.message);
+  }
 }
 
 async function handleFuPhoto(file) {
@@ -1253,8 +1292,39 @@ async function submitNewEquipment() {
 }
 
 /* ==========================================================================
-   9. TAB 5: 잡무·구매
+   9. TAB 5: 잡무·구매 (프로젝트 앱 통합원본 연동)
    ========================================================================== */
+function renderMiscEqSelect() {
+  if (!APP.data) return;
+  const qEl = document.getElementById('miscEqSearch');
+  const sel = document.getElementById('miscEqSel');
+  if (!sel) return;
+  const q = qEl ? qEl.value.trim().toLowerCase() : '';
+  const prev = sel.value;
+  const list = APP.data.equipments
+    .filter(e => {
+      if (e.id === prev) return true;
+      if (!q) return true;
+      return (e.id + ' ' + e.stdName + ' ' + e.mgmtNo).toLowerCase().includes(q);
+    })
+    .slice(0, 100);
+  sel.innerHTML = '<option value="">(일반 잡무 — 설비 미연동)</option>';
+  list.forEach(e => {
+    const o = document.createElement('option');
+    o.value = e.id;
+    o.textContent = e.stdName;
+    if (e.id === prev) o.selected = true;
+    sel.appendChild(o);
+  });
+  onMiscEqChange();
+}
+
+function onMiscEqChange() {
+  const sel = document.getElementById('miscEqSel');
+  const wrap = document.getElementById('miscWorkTypeWrap');
+  if (wrap) wrap.classList.toggle('hidden', !(sel && sel.value));
+}
+
 function renderMiscList() {
   if (!APP.data) return;
   const box = document.getElementById('miscListBox');
@@ -1267,16 +1337,19 @@ function renderMiscList() {
       const isDone = m.status === '완료';
       return (
         '<article class="record-card">' +
-        '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">' +
-        '<div style="display:flex;gap:5px;">' +
+        '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;gap:6px;flex-wrap:wrap;">' +
+        '<div style="display:flex;gap:5px;flex-wrap:wrap;">' +
+        (m.id ? '<span class="badge b-neutral">' + esc(m.id) + '</span>' : '') +
         '<span class="badge b-primary">' +
         esc(m.cat) +
         '</span>' +
         '<span class="badge ' +
-        (isDone ? 'b-ok' : 'b-warn') +
+        (isDone ? 'b-ok' : (m.status === '부품대기' ? 'b-danger' : 'b-warn')) +
         '">' +
         esc(m.status) +
         '</span>' +
+        (m.eqId ? '<span class="badge b-neutral">🏭 ' + esc(m.eqId) + '</span>' : '') +
+        (m.facLogId ? '<button type="button" class="badge b-ok" style="border:none;cursor:pointer;" onclick="jumpToHistoryById(\'' + esc(m.eqId || m.facLogId) + '\')">🔗 ' + esc(m.facLogId) + '</button>' : '') +
         '</div>' +
         '<span class="muted-text">' +
         esc(m.date) +
@@ -1295,6 +1368,8 @@ function renderMiscList() {
         m.row +
         ',\'' +
         (isDone ? '진행중' : '완료') +
+        '\',\'' +
+        esc(m.id || '') +
         '\')">' +
         (isDone ? '진행중으로' : '✅ 완료 처리') +
         '</button></div></article>'
@@ -1306,6 +1381,8 @@ function renderMiscList() {
 async function submitMisc() {
   const content = document.getElementById('miscContent').value.trim();
   if (!content) return showToast('내용을 입력해 주세요.');
+  const eqId = (document.getElementById('miscEqSel') && document.getElementById('miscEqSel').value) || '';
+  const facWorkType = (document.getElementById('miscWorkType') && document.getElementById('miscWorkType').value) || '기타';
   const btn = document.getElementById('btnSaveMisc');
   btn.disabled = true;
   btn.textContent = '⏳ 저장 중...';
@@ -1315,22 +1392,29 @@ async function submitMisc() {
       cat: document.getElementById('miscCat').value,
       content: content,
       owner: document.getElementById('miscOwner').value,
-      status: document.getElementById('miscStatus').value
+      status: document.getElementById('miscStatus').value,
+      eqId: eqId,
+      facWorkType: eqId ? facWorkType : '',
+      syncToLog: Boolean(eqId)
     });
     document.getElementById('miscContent').value = '';
+    if (document.getElementById('miscEqSel')) {
+      document.getElementById('miscEqSel').value = '';
+      onMiscEqChange();
+    }
     showToast(res.message);
     reloadAppData(true);
   } catch (e) {
     if (e.message !== 'AUTH_REQUIRED') showToast('❌ ' + e.message);
   } finally {
     btn.disabled = false;
-    btn.textContent = '💾 잡무·구매 저장';
+    btn.textContent = '💾 잡무·구매 저장 (통합원본)';
   }
 }
 
-async function onToggleMisc(row, nextSt) {
+async function onToggleMisc(row, nextSt, miscId) {
   try {
-    const res = await apiCall('toggleMisc', { rowNum: row, nextStatus: nextSt });
+    const res = await apiCall('toggleMisc', { rowNum: row, nextStatus: nextSt, miscId: miscId || '' });
     showToast(res.message);
     reloadAppData(true);
   } catch (e) {
@@ -1400,7 +1484,26 @@ function bindInitData(init, keepTab) {
   fillSelect('chkInspector', init.workers);
   fillSelect('chkInspectorAnnual', init.workers);
   fillSelect('miscCat', init.miscCats);
+  fillSelect('miscWorkType', init.workTypes);
   fillSelect('miscOwner', init.workers, '(담당자 선택)');
+  const projBtn = document.getElementById('btnOpenProjectApp');
+  if (projBtn) projBtn.href = getProjectAppUrl();
+  const projCalBtn = document.getElementById('miscOpenProjCalLink');
+  if (projCalBtn) projCalBtn.href = getProjectAppUrl() + '#calendar';
+  const srcBadge = document.getElementById('miscSourceBadge');
+  if (srcBadge) {
+    if (init.miscSource === 'project') {
+      srcBadge.textContent = '프로젝트 앱 통합원본 ✓';
+      srcBadge.className = 'badge b-ok';
+    } else if (init.miscSource === 'mirror') {
+      srcBadge.textContent = '동기화 미러 (오프라인 대비)';
+      srcBadge.className = 'badge b-warn';
+    } else {
+      srcBadge.textContent = 'Code.gs v5.3 배포 필요';
+      srcBadge.className = 'badge b-warn';
+    }
+  }
+  onIncStatusChange();
 
   ['newVendorPreset', 'edVendorPreset'].forEach(id => {
     const el = document.getElementById(id);
@@ -1429,6 +1532,7 @@ function bindInitData(init, keepTab) {
 
   renderIncWorkerChips();
   renderIncEqSelect(!APP.didRouteInit && INIT_EQ ? INIT_EQ : undefined);
+  renderMiscEqSelect();
   initNewEqDropdowns();
   renderHistoryList();
   renderMasterList();

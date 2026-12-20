@@ -31,6 +31,7 @@
       </div>
       <div class="header-actions">
         <span id="syncStatusPill" class="sync-pill">대기중</span>
+        <a id="btnOpenProjectApp" class="icon-btn" href="https://mioon1402.github.io/asan-project-2027-app/" target="_blank" rel="noopener" title="프로젝트 관리 앱 열기" style="text-decoration:none;display:inline-flex;align-items:center;justify-content:center;">📋</a>
         <button type="button" id="btnRefreshTop" class="icon-btn" onclick="reloadAppData(true)" title="최신 데이터 동기화">🔄</button>
         <button type="button" id="btnSettingsTop" class="icon-btn" onclick="openSettingsModal()" title="연결 설정">⚙️</button>
       </div>
@@ -79,7 +80,7 @@
     <div id="connErrorCard" class="surface-card hidden" style="border-color:hsl(0,70%,80%);">
       <h2 class="section-title" style="color:var(--status-danger);margin-bottom:8px;">⚠️ Apps Script 배포 권한 확인이 필요합니다</h2>
       <p style="font-size:0.86rem;color:var(--ink-body);margin:0 0 10px;line-height:1.55;">
-        현재 Apps Script 웹앱이 <strong>구글 로그인 리다이렉트(나만 / Google 계정이 있는 사용자)</strong>로 설정되어 있거나 아직 <strong>v5.2 새 버전 배포</strong>가 완료되지 않아 브라우저가 연결을 차단했습니다.
+        현재 Apps Script 웹앱이 <strong>구글 로그인 리다이렉트(나만 / Google 계정이 있는 사용자)</strong>로 설정되어 있거나 아직 <strong>v5.3 새 버전 배포</strong>가 완료되지 않아 브라우저가 연결을 차단했습니다.
       </p>
       <div style="background:var(--bg-subtle);border:1px solid var(--line-soft);border-radius:var(--radius-md);padding:11px 12px;font-size:0.83rem;line-height:1.6;margin-bottom:12px;">
         <strong>✅ 10초 해결 방법 (구글 시트 PC 화면):</strong><br>
@@ -137,7 +138,7 @@
         <div class="grid-2">
           <div>
             <label class="field-label" for="incStatus">조치상태</label>
-            <select id="incStatus"></select>
+            <select id="incStatus" onchange="onIncStatusChange()"></select>
           </div>
           <div>
             <label class="field-label" for="incPriority">우선순위</label>
@@ -166,6 +167,11 @@
         <label class="check-inline">
           <input type="checkbox" id="incSetMaster" checked>
           <span>이 설비에 대표사진이 없으면 첫 사진으로 자동 등록</span>
+        </label>
+
+        <label class="check-inline" style="margin-top:6px;">
+          <input type="checkbox" id="incSyncProject" checked>
+          <span>📅 프로젝트 앱(잡무·캘린더)에도 자동 연동 등록</span>
         </label>
 
         <button type="button" class="btn btn-primary" id="btnSaveInc" onclick="saveIncident()" style="margin-top:10px;">
@@ -405,9 +411,12 @@
     <section id="tab-misc" class="hidden" aria-label="잡무 및 구매요청 기록">
       <div class="surface-card">
         <div class="section-head">
-          <h2 class="section-title">🛒 잡무 · 구매요청 빠른 등록</h2>
-          <span class="muted-text">일일업무일지 자동연동</span>
+          <h2 class="section-title">🛒 잡무 · 구매요청 등록</h2>
+          <span id="miscSourceBadge" class="badge b-primary">프로젝트 앱 통합원본</span>
         </div>
+        <p class="muted-text" style="margin:0 0 10px;font-size:0.8rem;">
+          여기서 저장하면 <strong>프로젝트 앱 잡무·캘린더 원본</strong>에 바로 저장되며, 설비를 고르면 <strong>설비_일지기록</strong>에도 자동 연결됩니다.
+        </p>
         <div class="grid-2">
           <div>
             <label class="field-label" for="miscDate">날짜</label>
@@ -417,6 +426,13 @@
             <label class="field-label" for="miscCat">분류</label>
             <select id="miscCat"></select>
           </div>
+        </div>
+        <label class="field-label" for="miscEqSearch">연동 설비 선택 (선택 · 선택 시 설비일지 동시등록)</label>
+        <input type="text" id="miscEqSearch" placeholder="설비명 · ID(EQ-) 검색 (일반 잡무는 비워두세요)" oninput="renderMiscEqSelect()">
+        <select id="miscEqSel" onchange="onMiscEqChange()" style="margin-top:6px;" aria-label="연동 설비 선택"></select>
+        <div id="miscWorkTypeWrap" class="hidden" style="margin-top:6px;">
+          <label class="field-label" for="miscWorkType">설비일지 구분</label>
+          <select id="miscWorkType"></select>
         </div>
         <label class="field-label" for="miscContent">내용 *</label>
         <textarea id="miscContent" rows="2" placeholder="구매요청 품목, 공무 작업, 정리/청소 내역 등"></textarea>
@@ -429,13 +445,17 @@
             <label class="field-label" for="miscStatus">상태</label>
             <select id="miscStatus">
               <option value="진행중">진행중</option>
+              <option value="부품대기">부품대기</option>
               <option value="완료">완료</option>
             </select>
           </div>
         </div>
         <button type="button" class="btn btn-primary" id="btnSaveMisc" onclick="submitMisc()" style="margin-top:10px;">
-          💾 잡무·구매 저장
+          💾 잡무·구매 저장 (통합원본)
         </button>
+        <a id="miscOpenProjCalLink" href="https://mioon1402.github.io/asan-project-2027-app/#calendar" target="_blank" rel="noopener" class="btn btn-outline btn-sm" style="width:100%;margin-top:8px;text-align:center;text-decoration:none;display:block;box-sizing:border-box;">
+          📅 프로젝트 앱에서 10분 시간배치 / &gt;&gt; 후속연결 열기 ↗
+        </a>
       </div>
       <div id="miscListBox"></div>
     </section>
@@ -560,6 +580,7 @@
         <button type="button" class="btn btn-outline btn-sm" onclick="closeModal('modalFollowUp')">✕</button>
       </div>
       <div id="fuSummary" class="muted-text" style="margin-bottom:8px;"></div>
+      <div id="fuSyncHint" class="hidden" style="margin-bottom:8px;padding:7px 10px;border-radius:8px;background:var(--brand-tint);color:var(--brand-primary-hover);font-size:0.8rem;font-weight:700;"></div>
       <label class="field-label" for="fuStatus">변경할 상태</label>
       <select id="fuStatus"></select>
       <label class="field-label" for="fuActor">조치 담당자</label>
